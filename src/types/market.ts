@@ -15,6 +15,8 @@ export interface TokenPulseItem {
   source: 'coingecko_markets' | 'geckoterminal_trending';
   imageUrl?: string | null;
   dexName?: string | null;
+  poolPairLabel?: string | null;
+  chartTokenSide?: 'base' | 'quote' | null;
   fetchedAt: string;
 }
 
@@ -38,6 +40,8 @@ export interface TokenQuoteDetail {
   volume24hUsd: number | null;
   topPoolAddress: string | null;
   dexName: string | null;
+  poolPairLabel?: string | null;
+  chartTokenSide?: 'base' | 'quote' | null;
   riskLevel: 'SAFE' | 'THIN_LIQUIDITY' | 'HIGH_FDV_RISK' | 'UNKNOWN';
   riskReasons: string[];
   fetchedAt: string;
@@ -56,6 +60,8 @@ export interface OhlcvCandle {
 export interface ChartResponse {
   status: DataProvenanceStatus;
   poolAddress: string;
+  chartTokenSide?: 'base' | 'quote';
+  poolPairLabel?: string | null;
   candles: OhlcvCandle[];
   fetchedAt: string;
   attribution: string;

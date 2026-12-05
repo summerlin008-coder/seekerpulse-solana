@@ -21,6 +21,8 @@ import {
   usdToTokenAmount,
 } from '@/src/engine/quoteEngine';
 import {
+  KNOWN_SOLANA_TOKEN_MINTS,
+  classifySolanaScanTarget,
   decodeNdefUriBytes,
   encodeSolanaPayUri,
   parseSolanaInput,
@@ -51,22 +53,24 @@ export interface ScannerScreenProps {
 }
 
 const SOL_MINT = 'So11111111111111111111111111111111111111112';
+// Well-known Solana Devnet demo recipient (Solana Foundation Devnet faucet / treasury reference)
+const DEMO_MERCHANT_RECIPIENT = '9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM';
 
 const EMULATOR_TEST_SAMPLES: { label: string; badge: string; value: string }[] = [
   {
-    label: 'SOL Pay (0.1 SOL)',
-    badge: 'SOL',
-    value: `solana:${SOL_MINT}?amount=0.1&label=SeekerPulse%20POS&memo=seeker-sol-pay`,
+    label: 'SOL Pay (0.05 SOL)',
+    badge: 'PAY',
+    value: `solana:${DEMO_MERCHANT_RECIPIENT}?amount=0.05&label=SeekerPulse%20Merchant&memo=seeker-sol-pay`,
   },
   {
-    label: 'JUP Mint',
-    badge: 'JUP',
+    label: 'Inspect JUP Mint',
+    badge: 'MINT',
     value: 'JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN',
   },
   {
-    label: 'BONK Mint',
-    badge: 'BONK',
-    value: 'DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263',
+    label: 'Inspect SKR Mint',
+    badge: 'SKR',
+    value: 'SKRbvo6Gf7GondiT3BbTfuRDPqLWei4j2Qy2NPGZhW3',
   },
 ];
 
@@ -288,8 +292,19 @@ export function ScannerScreen({
     [applyRawInput, scannerPaused],
   );
 
+  const scanTargetInfo = useMemo(() => {
+    if (!parsedRequest) return null;
+    const dynamicKnownMints = new Set(KNOWN_SOLANA_TOKEN_MINTS);
+    if (matchedPulseItem?.mint) dynamicKnownMints.add(matchedPulseItem.mint);
+    if (tokenDetail?.mint) dynamicKnownMints.add(tokenDetail.mint);
+    return classifySolanaScanTarget(parsedRequest, dynamicKnownMints);
+  }, [matchedPulseItem, parsedRequest, tokenDetail]);
+
   const activePriceUsd = tokenDetail?.priceUsd ?? matchedPulseItem?.priceUsd ?? null;
-  const activeSymbol = tokenDetail?.symbol ?? matchedPulseItem?.symbol ?? 'SOL';
+  const activeSymbol =
+    scanTargetInfo?.mode === 'pay_sol'
+      ? 'SOL'
+      : tokenDetail?.symbol ?? matchedPulseItem?.symbol ?? 'SOL';
   const activeLiquidityUsd =
     tokenDetail?.liquidityUsd ?? matchedPulseItem?.liquidityUsd ?? null;
   const activeFdvUsd = tokenDetail?.fdvUsd ?? matchedPulseItem?.fdvUsd ?? null;
@@ -321,6 +336,13 @@ export function ScannerScreen({
 
   const handleSignAndPay = useCallback(async () => {
     if (!parsedRequest) return;
+    if (scanTargetInfo?.mode !== 'pay_sol') {
+      setTxError(
+        scanTargetInfo?.reason ??
+          'Read-only mint inspection cannot trigger a SOL transfer.',
+      );
+      return;
+    }
     setTxError(null);
     setTxSignature(null);
 
@@ -359,6 +381,7 @@ export function ScannerScreen({
     isWalletConnected,
     numericPayAmount,
     parsedRequest,
+    scanTargetInfo,
     wallet,
   ]);
 
@@ -528,11 +551,13 @@ export function ScannerScreen({
       {parsedRequest && (
         <View style={styles.card}>
           <View style={styles.cardHeader}>
-            <View>
+            <View style={styles.headerTextCol}>
               <Text style={styles.eyebrow}>
-                {parsedRequest.kind === 'solana_pay'
-                  ? 'SOLANA PAY REQUEST'
-                  : 'SOLANA ADDRESS / MINT'}
+                {scanTargetInfo?.mode === 'inspect_mint'
+                  ? 'SPL MINT INSPECTION (READ-ONLY)'
+                  : scanTargetInfo?.mode === 'unsupported_spl_pay'
+                    ? 'SPL TOKEN PAY (QUOTED ONLY)'
+                    : 'SOLANA PAY REQUEST (NATIVE SOL)'}
               </Text>
               <Text style={styles.cardTitle}>
                 {parsedRequest.label ?? activeSymbol}
@@ -614,51 +639,62 @@ export function ScannerScreen({
 
           <View style={styles.divider} />
 
-          <Text style={styles.inputLabel}>Transfer Amount (SOL via MWA)</Text>
-          <View style={styles.amountRow}>
-            <TextInput
-              style={[styles.amountInput, tabularStyle]}
-              value={payAmountInput}
-              onChangeText={setPayAmountInput}
-              keyboardType="decimal-pad"
-              placeholder="0.05"
-              placeholderTextColor={colors.textMuted}
-            />
-            <View style={styles.usdEquivBox}>
-              <Text style={styles.mutedSmall}>USD Equivalent</Text>
-              <Text style={[styles.usdEquivValue, tabularStyle]}>
-                {formatUsd(estimatedUsdValue)}
-              </Text>
-              {tenUsdEquivalent !== null && (
-                <Text style={[styles.mutedSmall, tabularStyle]}>
-                  $10 ≈ {tenUsdEquivalent.toFixed(4)} {activeSymbol}
-                </Text>
-              )}
-            </View>
-          </View>
+          {scanTargetInfo?.mode === 'pay_sol' ? (
+            <>
+              <Text style={styles.inputLabel}>Transfer Amount (Native SOL via MWA)</Text>
+              <View style={styles.amountRow}>
+                <TextInput
+                  style={[styles.amountInput, tabularStyle]}
+                  value={payAmountInput}
+                  onChangeText={setPayAmountInput}
+                  keyboardType="decimal-pad"
+                  placeholder="0.05"
+                  placeholderTextColor={colors.textMuted}
+                />
+                <View style={styles.usdEquivBox}>
+                  <Text style={styles.mutedSmall}>USD Equivalent</Text>
+                  <Text style={[styles.usdEquivValue, tabularStyle]}>
+                    {formatUsd(estimatedUsdValue)}
+                  </Text>
+                  {tenUsdEquivalent !== null && (
+                    <Text style={[styles.mutedSmall, tabularStyle]}>
+                      $10 ≈ {tenUsdEquivalent.toFixed(4)} {activeSymbol}
+                    </Text>
+                  )}
+                </View>
+              </View>
 
-          <Pressable
-            style={[
-              styles.payButton,
-              sendingTx && styles.buttonDisabled,
-            ]}
-            disabled={sendingTx}
-            onPress={() => void handleSignAndPay()}
-            accessibilityRole="button"
-          >
-            {sendingTx ? (
-              <ActivityIndicator size="small" color={colors.canvas} />
-            ) : (
-              <MaterialIcons
-                name={isWalletConnected ? 'verified-user' : 'account-balance-wallet'}
-                size={18}
-                color={colors.canvas}
-              />
-            )}
-            <Text style={styles.payButtonText}>
-              {isWalletConnected ? 'Sign & Pay via MWA' : 'Connect Wallet to Pay'}
-            </Text>
-          </Pressable>
+              <Pressable
+                style={[
+                  styles.payButton,
+                  sendingTx && styles.buttonDisabled,
+                ]}
+                disabled={sendingTx}
+                onPress={() => void handleSignAndPay()}
+                accessibilityRole="button"
+              >
+                {sendingTx ? (
+                  <ActivityIndicator size="small" color={colors.canvas} />
+                ) : (
+                  <MaterialIcons
+                    name={isWalletConnected ? 'verified-user' : 'account-balance-wallet'}
+                    size={18}
+                    color={colors.canvas}
+                  />
+                )}
+                <Text style={styles.payButtonText}>
+                  {isWalletConnected ? 'Sign & Pay SOL via MWA' : 'Connect Wallet to Pay'}
+                </Text>
+              </Pressable>
+            </>
+          ) : (
+            <View style={styles.readOnlyNotice}>
+              <MaterialIcons name="shield" size={16} color={colors.accent} />
+              <Text style={styles.readOnlyText}>
+                {scanTargetInfo?.reason}
+              </Text>
+            </View>
+          )}
 
           {txSignature && (
             <View style={styles.successBanner}>
@@ -1172,6 +1208,22 @@ const styles = StyleSheet.create({
   metaText: {
     color: colors.textSecondary,
     fontSize: 11,
+  },
+  readOnlyNotice: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 8,
+    backgroundColor: 'rgba(20, 241, 149, 0.08)',
+    borderColor: 'rgba(20, 241, 149, 0.25)',
+    borderWidth: 1,
+    borderRadius: 10,
+    padding: 12,
+  },
+  readOnlyText: {
+    color: colors.textSecondary,
+    fontSize: 12,
+    lineHeight: 17,
+    flex: 1,
   },
   rowGap: {
     flexDirection: 'row',

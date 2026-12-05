@@ -196,6 +196,8 @@ function Detail({
   }, [mintToQuery, attempt]);
 
   const poolAddress = quoteDetail?.topPoolAddress ?? resolvedItem?.poolAddress ?? null;
+  const chartTokenSide = quoteDetail?.chartTokenSide ?? resolvedItem?.chartTokenSide ?? 'base';
+  const poolPairLabel = quoteDetail?.poolPairLabel ?? resolvedItem?.poolPairLabel ?? null;
 
   useEffect(() => {
     let active = true;
@@ -212,7 +214,7 @@ function Detail({
       setChartLoading(true);
       setChartError(null);
     });
-    void fetchPoolChart(poolAddress)
+    void fetchPoolChart(poolAddress, chartTokenSide)
       .then((result) => {
         if (!active) return;
         setChart(result);
@@ -230,7 +232,7 @@ function Detail({
     return () => {
       active = false;
     };
-  }, [mintToQuery, poolAddress, attempt]);
+  }, [mintToQuery, poolAddress, chartTokenSide, attempt]);
 
   if (resolving && !resolvedItem) {
     return (
@@ -365,15 +367,23 @@ function Detail({
         ) : null}
 
         <View style={styles.card}>
-          <Text style={styles.cardTitle}>
-            {chartLoading
-              ? 'Loading 48h Pool Chart'
-              : hasCandles
-                ? '48h Pool Chart'
-                : chartPrices.length
-                  ? '7d Market Snapshot'
-                  : 'Price History'}
-          </Text>
+          <View style={styles.row}>
+            <Text style={styles.cardTitle}>
+              {chartLoading
+                ? 'Loading 48h Pool Chart'
+                : hasCandles
+                  ? '48h Pool Chart'
+                  : chartPrices.length
+                    ? '7d Market Snapshot'
+                    : 'Price History'}
+            </Text>
+            {poolPairLabel ? (
+              <Text style={styles.pairChip}>
+                {poolPairLabel}
+                {currentItem.dexName ? ` · ${currentItem.dexName}` : ''}
+              </Text>
+            ) : null}
+          </View>
           {chartLoading ? (
             <ActivityIndicator color={COLORS.accent} />
           ) : chartError ? (
@@ -421,7 +431,13 @@ function Detail({
           <View style={styles.row}>
             <Text style={styles.cardTitle}>Liquidity &amp; Risk</Text>
             <Text style={[styles.riskBadge, { color: riskColor, backgroundColor: riskBg }]}>
-              {risk.riskLevel}
+              {risk.riskLevel === 'SAFE'
+                ? 'ABOVE $25K LIQ'
+                : risk.riskLevel === 'THIN_LIQUIDITY'
+                  ? 'THIN LIQUIDITY'
+                  : risk.riskLevel === 'HIGH_FDV_RISK'
+                    ? 'HIGH FDV RISK'
+                    : 'NOT ASSESSED'}
             </Text>
           </View>
           <Text style={styles.secondary}>
@@ -467,16 +483,16 @@ function Detail({
             <Action label="Set Price Alert" run={() => onSetAlert(currentItem)} />
           ) : null}
           {onQuickPay ? (
-            <Action label="Quick Pay" run={() => onQuickPay(currentItem)} />
+            <Action label="Inspect Mint & NDEF" run={() => onQuickPay(currentItem)} />
           ) : null}
         </View>
 
         <View style={styles.card}>
-          <Text style={styles.cardTitle}>Solana Mint &amp; URI QR</Text>
+          <Text style={styles.cardTitle}>Solana Mint QR</Text>
           {mint ? (
             <>
               <View style={styles.qr}>
-                <QRCode value={`solana:${mint}`} size={156} />
+                <QRCode value={mint} size={156} />
               </View>
               <Text selectable style={styles.mintText}>
                 {mint}
@@ -509,6 +525,16 @@ const styles = StyleSheet.create({
   identity: { flex: 1 },
   title: { color: COLORS.textPrimary, fontSize: TYPOGRAPHY.title, fontWeight: '700' },
   cardTitle: { color: COLORS.textPrimary, fontSize: 17, fontWeight: '700' },
+  pairChip: {
+    color: COLORS.textSecondary,
+    backgroundColor: COLORS.inputWell,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: RADII.sm,
+    fontSize: 11,
+    fontWeight: '600',
+    overflow: 'hidden',
+  },
   secondary: { color: COLORS.textSecondary, fontSize: TYPOGRAPHY.label, flexShrink: 1 },
   muted: { color: COLORS.textMuted, fontSize: TYPOGRAPHY.caption },
   priceHero: { flexDirection: 'row', alignItems: 'center', gap: SPACING.sm },

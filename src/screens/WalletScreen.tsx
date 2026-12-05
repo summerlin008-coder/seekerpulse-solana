@@ -17,9 +17,11 @@ import { useSeekerWallet } from '../services/solanaWallet';
 import {
   DEFAULT_PROXY_BASE_URL,
   fetchPulse,
+  fetchTokenByMint,
   getProxyBaseUrl,
   setProxyBaseUrl,
 } from '../services/proxyClient';
+import { formatUsd } from '../engine/quoteEngine';
 import { AttributionFooter } from '../components/AttributionFooter';
 import type { SeekerStatus } from '../types/market';
 
@@ -146,7 +148,11 @@ export function WalletScreen({ initialRecipient, initialSolAmount }: WalletScree
   const [recipient, setRecipient] = useState<string | undefined>(initialRecipient);
   const [amount, setAmount] = useState(String(initialSolAmount ?? 0.0001));
   const [memo, setMemo] = useState('SeekerPulse MWA Check');
-  const [profileState, setProfileState] = useState<{ scope: string; value: SeekerStatus } | null>(null);
+  const [profileState, setProfileState] = useState<{
+    scope: string;
+    value: SeekerStatus;
+    skrPriceUsd: number | null;
+  } | null>(null);
   const [proofState, setProofState] = useState<{
     scope: string;
     value: { base58: string; hex: string };
@@ -246,14 +252,21 @@ export function WalletScreen({ initialRecipient, initialSolAmount }: WalletScree
           </View>
         </Card>
 
-        <Card title="Seeker Genesis Token & SKR Inspection">
+        <Card title="Seeker Genesis Token & SKR Daily Watch">
           <ActionButton
             label="Refresh On-Chain Profile"
             disabled={busy || !connected}
             onPress={() =>
               void run(async () => {
-                const result = await refreshOnchainProfile();
-                setProfileState({ scope: scopeKey, value: result });
+                const [result, skrRes] = await Promise.all([
+                  refreshOnchainProfile(),
+                  fetchTokenByMint('SKRbvo6Gf7GondiT3BbTfuRDPqLWei4j2Qy2NPGZhW3').catch(() => null),
+                ]);
+                setProfileState({
+                  scope: scopeKey,
+                  value: result,
+                  skrPriceUsd: skrRes?.detail?.priceUsd ?? null,
+                });
               })
             }
           />
@@ -275,7 +288,13 @@ export function WalletScreen({ initialRecipient, initialSolAmount }: WalletScree
               />
               <ProfileRow
                 label="SKR Balance"
-                value={profile.skrBalance !== null ? String(profile.skrBalance) : 'None observed'}
+                value={
+                  profile.skrBalance !== null
+                    ? profileState?.skrPriceUsd !== null && profileState?.skrPriceUsd !== undefined
+                      ? `${profile.skrBalance} SKR (${formatUsd(profile.skrBalance * profileState.skrPriceUsd)})`
+                      : `${profile.skrBalance} SKR`
+                    : 'None observed'
+                }
               />
               <ProfileRow label="Cluster" value={profile.cluster} />
               {profile.checkedAt ? (
@@ -283,7 +302,11 @@ export function WalletScreen({ initialRecipient, initialSolAmount }: WalletScree
               ) : null}
               {profile.note ? <Text style={styles.caption}>{profile.note}</Text> : null}
             </View>
-          ) : null}
+          ) : (
+            <Text style={styles.caption}>
+              Connect via MWA (or Fake Wallet on Android Emulator) to inspect SGT (Token-2022) and SKR holdings with live CoinGecko USD valuation.
+            </Text>
+          )}
         </Card>
 
         <Card title="Cryptographic Proof & Devnet Self-Ping + Memo">

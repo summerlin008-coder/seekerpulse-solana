@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  classifySolanaScanTarget,
   decodeNdefUriBytes,
   encodeSolanaPayUri,
   isValidSolanaAddress,
@@ -81,5 +82,18 @@ describe('solanaPayParser', () => {
     expect(decodeNdefUriBytes(httpsBytes)).toBe('https://solanapay.com');
 
     expect(decodeNdefUriBytes(new Uint8Array([]))).toBeNull();
+  });
+
+  it('separates bare token mint inspection from native SOL payments and blocks spl-token execution', () => {
+    const jupMintReq = parseSolanaInput('JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN')!;
+    expect(classifySolanaScanTarget(jupMintReq).mode).toBe('inspect_mint');
+
+    const splPayReq = parseSolanaInput(
+      `solana:${VALID_RECIPIENT}?amount=5&spl-token=${VALID_USDC_MINT}`,
+    )!;
+    expect(classifySolanaScanTarget(splPayReq).mode).toBe('unsupported_spl_pay');
+
+    const nativeSolPayReq = parseSolanaInput(`solana:${VALID_RECIPIENT}?amount=0.05&memo=ok`)!;
+    expect(classifySolanaScanTarget(nativeSolPayReq).mode).toBe('pay_sol');
   });
 });

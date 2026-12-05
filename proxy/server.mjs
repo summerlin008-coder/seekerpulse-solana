@@ -25,6 +25,10 @@ const KNOWN_SOLANA_MINTS = new Map([
 ]);
 
 const SKR_MINT = 'SKRbvo6Gf7GondiT3BbTfuRDPqLWei4j2Qy2NPGZhW3';
+const CANONICAL_USD_QUOTES = new Set([
+  'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v', // USDC
+  'Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB', // USDT
+]);
 const BASE58_MINT_RE = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
 
 const responseCache = new Map();
@@ -89,6 +93,12 @@ export function assessLiquidityRisk(liquidityUsd, fdvUsd) {
     return {
       riskLevel: 'HIGH_FDV_RISK',
       riskReasons: [`FDV-to-liquidity ratio (${ratio}x) exceeds 80x safety threshold.`],
+    };
+  }
+  if (fdvUsd === null || !Number.isFinite(fdvUsd)) {
+    return {
+      riskLevel: 'SAFE',
+      riskReasons: ['Pool liquidity exceeds $25,000 floor (FDV ratio not assessed).'],
     };
   }
   return {
@@ -193,10 +203,39 @@ function normalizeTrendingPools(payload, fetchedAt) {
       source: 'geckoterminal_trending',
       imageUrl: typeof tokenAttrs?.image_url === 'string' ? tokenAttrs.image_url : null,
       dexName: dexRelId ? dexMap.get(dexRelId) || dexRelId : null,
+      poolPairLabel: attrs.name || null,
+      chartTokenSide: 'base',
       fetchedAt,
     });
   }
   return items;
+}
+
+function selectPreferredPool(mint, pools) {
+  const candidates = [];
+  for (const p of pools) {
+    const attrs = p?.attributes || {};
+    const baseMint = stripNetworkPrefix(p?.relationships?.base_token?.data?.id);
+    const quoteMint = stripNetworkPrefix(p?.relationships?.quote_token?.data?.id);
+    const isBase = baseMint === mint;
+    const isQuote = quoteMint === mint;
+    if (!isBase && !isQuote) continue;
+
+    const counterMint = isBase ? quoteMint : baseMint;
+    const isStableCounter = Boolean(counterMint && CANONICAL_USD_QUOTES.has(counterMint));
+    const tier = isBase && isStableCounter ? 3 : isStableCounter ? 2 : isBase ? 1 : 0;
+    const reserve = toFiniteNumber(attrs.reserve_in_usd) ?? 0;
+    candidates.push({
+      pool: p,
+      tier,
+      reserve,
+      chartTokenSide: isBase ? 'base' : 'quote',
+      poolPairLabel: attrs.name || null,
+    });
+  }
+  if (candidates.length === 0) return null;
+  candidates.sort((a, b) => (b.tier !== a.tier ? b.tier - a.tier : b.reserve - a.reserve));
+  return candidates[0];
 }
 
 function normalizeTokenDetail(mint, payload, fetchedAt) {
@@ -205,15 +244,15 @@ function normalizeTokenDetail(mint, payload, fetchedAt) {
   const included = Array.isArray(payload?.included) ? payload.included : [];
   const pools = included.filter((item) => item?.type === 'pool');
 
-  let topPool = pools[0] || null;
-  for (const p of pools) {
-    const liq = toFiniteNumber(p?.attributes?.reserve_in_usd) ?? 0;
-    const curBest = toFiniteNumber(topPool?.attributes?.reserve_in_usd) ?? 0;
-    if (liq > curBest) topPool = p;
-  }
+  const selected = selectPreferredPool(mint, pools);
+  const topPool = selected?.pool || pools[0] || null;
+  const chartTokenSide = selected?.chartTokenSide || 'base';
+  const poolPairLabel = selected?.poolPairLabel || topPool?.attributes?.name || null;
 
   const topPoolAttrs = topPool?.attributes || {};
-  const priceUsd = toFiniteNumber(attrs.price_usd ?? topPoolAttrs.base_token_price_usd);
+  const poolSidePrice =
+    chartTokenSide === 'quote' ? topPoolAttrs.quote_token_price_usd : topPoolAttrs.base_token_price_usd;
+  const priceUsd = toFiniteNumber(attrs.price_usd ?? poolSidePrice);
   const liquidityUsd = toFiniteNumber(
     topPoolAttrs.reserve_in_usd ?? attrs.total_reserve_in_usd,
   );
@@ -236,6 +275,8 @@ function normalizeTokenDetail(mint, payload, fetchedAt) {
     volume24hUsd,
     topPoolAddress,
     dexName,
+    poolPairLabel,
+    chartTokenSide,
     riskLevel,
     riskReasons,
     fetchedAt,
@@ -246,15 +287,13 @@ function normalizeTokenDetail(mint, payload, fetchedAt) {
 function mergePulseItems(cgItems, gtItems) {
   const byKey = new Map();
   const gtByMint = new Map();
-  const gtBySymbol = new Map();
 
   for (const gt of gtItems) {
-    if (gt.mint) gtByMint.set(gt.mint, gt);
-    if (gt.symbol && !gtBySymbol.has(gt.symbol)) gtBySymbol.set(gt.symbol, gt);
+    if (gt.mint && !gtByMint.has(gt.mint)) gtByMint.set(gt.mint, gt);
   }
 
   for (const cg of cgItems) {
-    const matchedGt = (cg.mint && gtByMint.get(cg.mint)) || gtBySymbol.get(cg.symbol);
+    const matchedGt = cg.mint ? gtByMint.get(cg.mint) : null;
     const merged = matchedGt
       ? {
           ...cg,
@@ -263,6 +302,8 @@ function mergePulseItems(cgItems, gtItems) {
           liquidityUsd: matchedGt.liquidityUsd ?? cg.liquidityUsd,
           fdvUsd: cg.fdvUsd ?? matchedGt.fdvUsd,
           dexName: matchedGt.dexName ?? cg.dexName,
+          poolPairLabel: matchedGt.poolPairLabel ?? null,
+          chartTokenSide: matchedGt.chartTokenSide ?? 'base',
         }
       : cg;
     byKey.set(merged.mint || merged.id, merged);
@@ -417,7 +458,8 @@ export async function buildTokenDetailPayload(mint) {
   }
 }
 
-export async function buildChartPayload(poolAddress) {
+export async function buildChartPayload(poolAddress, tokenSide = 'base') {
+  const side = tokenSide === 'quote' ? 'quote' : 'base';
   const fetchedAt = new Date().toISOString();
   if (!BASE58_MINT_RE.test(poolAddress)) {
     return {
@@ -425,6 +467,7 @@ export async function buildChartPayload(poolAddress) {
       body: {
         status: 'error',
         poolAddress,
+        chartTokenSide: side,
         candles: [],
         fetchedAt,
         attribution: ATTRIBUTION,
@@ -435,7 +478,7 @@ export async function buildChartPayload(poolAddress) {
 
   try {
     const payload = await fetchJson(
-      `${GECKOTERMINAL_BASE}/networks/solana/pools/${encodeURIComponent(poolAddress)}/ohlcv/hour?aggregate=1&limit=48`,
+      `${GECKOTERMINAL_BASE}/networks/solana/pools/${encodeURIComponent(poolAddress)}/ohlcv/hour?aggregate=1&limit=48&currency=usd&token=${side}`,
       { Accept: 'application/json' },
     );
     const rawList = payload?.data?.attributes?.ohlcv_list;
@@ -466,6 +509,7 @@ export async function buildChartPayload(poolAddress) {
       body: {
         status: 'live',
         poolAddress,
+        chartTokenSide: side,
         candles,
         fetchedAt,
         attribution: ATTRIBUTION,
@@ -478,6 +522,7 @@ export async function buildChartPayload(poolAddress) {
       body: {
         status: isRateLimited ? 'rate_limited' : 'error',
         poolAddress,
+        chartTokenSide: side,
         candles: [],
         fetchedAt,
         attribution: ATTRIBUTION,
@@ -548,7 +593,10 @@ export async function handleRequest(req, res, env = process.env) {
 
   if (pathname.startsWith('/api/chart/')) {
     const poolAddress = decodeURIComponent(pathname.slice('/api/chart/'.length));
-    const result = await withCache(`chart:${poolAddress}`, () => buildChartPayload(poolAddress));
+    const side = parsedUrl.searchParams.get('token') === 'quote' ? 'quote' : 'base';
+    const result = await withCache(`chart:${poolAddress}:${side}`, () =>
+      buildChartPayload(poolAddress, side),
+    );
     sendJson(res, result.httpStatus, result.body);
     return;
   }

@@ -195,6 +195,8 @@ export async function fetchTokenByMint(mint: string): Promise<{
       volume24hUsd: v.volume24hUsd,
       topPoolAddress: v.topPoolAddress,
       dexName: v.dexName,
+      poolPairLabel: str(v.poolPairLabel) ? v.poolPairLabel : null,
+      chartTokenSide: v.chartTokenSide === 'quote' ? 'quote' : 'base',
       riskLevel: v.riskLevel,
       riskReasons: v.riskReasons,
       fetchedAt: v.fetchedAt,
@@ -211,9 +213,15 @@ export async function fetchTokenByMint(mint: string): Promise<{
   }
 }
 
-export async function fetchPoolChart(poolAddress: string): Promise<ChartResponse> {
+export async function fetchPoolChart(
+  poolAddress: string,
+  tokenSide: 'base' | 'quote' = 'base',
+): Promise<ChartResponse> {
   try {
-    const { body: v } = await request(`/api/chart/${encodeURIComponent(poolAddress)}`);
+    const side = tokenSide === 'quote' ? 'quote' : 'base';
+    const { body: v } = await request(
+      `/api/chart/${encodeURIComponent(poolAddress)}?token=${side}`,
+    );
     const isCandle = (x: unknown): x is OhlcvCandle =>
       obj(x) && ['timestamp', 'open', 'high', 'low', 'close', 'volume'].every((k) => num(x[k]));
     if (
@@ -227,6 +235,7 @@ export async function fetchPoolChart(poolAddress: string): Promise<ChartResponse
     }
     return {
       poolAddress: str(v.poolAddress) ? v.poolAddress : poolAddress,
+      chartTokenSide: v.chartTokenSide === 'quote' ? 'quote' : side,
       status: v.status,
       candles: v.candles,
       fetchedAt: v.fetchedAt,
@@ -237,6 +246,7 @@ export async function fetchPoolChart(poolAddress: string): Promise<ChartResponse
     return {
       ...buildFailure(e),
       poolAddress,
+      chartTokenSide: tokenSide === 'quote' ? 'quote' : 'base',
       candles: [],
       attribution: ATTRIBUTION,
     };

@@ -171,12 +171,24 @@ export function MarketPulseScreen({
             </View>
 
             {pulse ? (
-              <ProvenanceBadge
-                status={pulse.status}
-                fetchedAt={pulse.fetchedAt}
-                provenance={pulse.provenance}
-                onRetry={loadPulse}
-              />
+              <View style={styles.telemetryStrip}>
+                <ProvenanceBadge
+                  status={pulse.status}
+                  fetchedAt={pulse.fetchedAt}
+                  provenance={pulse.provenance}
+                  onRetry={loadPulse}
+                />
+                <View style={styles.telemetryMeta}>
+                  <Text style={styles.telemetryChip}>
+                    {pulse.items.length} Live Pairs
+                  </Text>
+                  {localPinnedSymbol ? (
+                    <Text style={styles.telemetryPinned}>
+                      Widget: {localPinnedSymbol}
+                    </Text>
+                  ) : null}
+                </View>
+              </View>
             ) : null}
 
             <View style={styles.inputWell}>
@@ -250,6 +262,41 @@ const styles = StyleSheet.create({
   screen: { flex: 1 },
   content: { padding: SPACING.lg, paddingBottom: SPACING.xl, flexGrow: 1 },
   header: { gap: SPACING.md, marginBottom: SPACING.md },
+  telemetryStrip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  telemetryMeta: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  telemetryChip: {
+    ...tabularNums,
+    color: COLORS.textSecondary,
+    backgroundColor: COLORS.surfaceElevated,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.06)',
+    borderRadius: RADII.pill,
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    fontSize: 11,
+    fontWeight: '600',
+    overflow: 'hidden',
+  },
+  telemetryPinned: {
+    color: COLORS.accent,
+    backgroundColor: COLORS.accentDim,
+    borderRadius: RADII.pill,
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    fontSize: 11,
+    fontWeight: '700',
+    overflow: 'hidden',
+  },
   titleRow: {
     flexDirection: 'row',
     alignItems: 'center',

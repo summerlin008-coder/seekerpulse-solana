@@ -159,3 +159,60 @@ export function decodeNdefUriBytes(bytes: Uint8Array): string | null {
 
   return rawUtf8 || null;
 }
+
+export const KNOWN_SOLANA_TOKEN_MINTS = new Set([
+  'So11111111111111111111111111111111111111112', // WSOL
+  'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v', // USDC
+  'Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB', // USDT
+  'JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN', // JUP
+  'DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263', // BONK
+  'EKpQGSJtjMFqKZ9KQanSqYXRcF8fBopzLHYxdM65zcjm', // WIF
+  'HZ1JovNiVvGrGNiiYvEozEVgZ58xaU3RKwX8eACQBCt3', // PYTH
+  'jtojtomepa8beP8AuQc6eXt5FriJwfFMwQx2v2f9mCL', // JTO
+  '4k3Dyjzvzp8eMZWUXbBCjEvwSkkk59S5iCNLY3QrkX6R', // RAY
+  'orcaEKTdK7LKz57vaAYr9QeNsVEPfiu6QeMU1kektZE', // ORCA
+  'SKRbvo6Gf7GondiT3BbTfuRDPqLWei4j2Qy2NPGZhW3', // SKR
+]);
+
+export type ScanTargetClassification = {
+  mode: 'pay_sol' | 'unsupported_spl_pay' | 'inspect_mint';
+  reason: string;
+};
+
+/**
+ * Separates read-only SPL mint inspection from executable MWA native SOL payment targets
+ * so token mint addresses are never mistaken for SOL transfer recipients.
+ */
+export function classifySolanaScanTarget(
+  req: SolanaPayRequest,
+  knownTokenMints: ReadonlySet<string> = KNOWN_SOLANA_TOKEN_MINTS,
+): ScanTargetClassification {
+  if (req.splToken) {
+    return {
+      mode: 'unsupported_spl_pay',
+      reason:
+        'SPL token transfer requests are quoted read-only; MWA execution supports native SOL + Memo transfers only.',
+    };
+  }
+
+  if (req.kind === 'address' && knownTokenMints.has(req.recipient)) {
+    return {
+      mode: 'inspect_mint',
+      reason:
+        'Recognized SPL token mint address — showing read-only CoinGecko telemetry and liquidity safety (not a payment recipient).',
+    };
+  }
+
+  if (req.kind === 'solana_pay' && knownTokenMints.has(req.recipient)) {
+    return {
+      mode: 'inspect_mint',
+      reason:
+        'URI points to a token mint address rather than a merchant wallet — locked to read-only inspection to prevent misdirected transfers.',
+    };
+  }
+
+  return {
+    mode: 'pay_sol',
+    reason: 'Verified native SOL payment target with live CoinGecko USD conversion.',
+  };
+}

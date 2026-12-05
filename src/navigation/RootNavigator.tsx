@@ -3,7 +3,6 @@ import * as Linking from 'expo-linking';
 import React, { useCallback, useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { encodeSolanaPayUri } from '@/src/engine/solanaPayParser';
 import { AlertsScreen } from '@/src/screens/AlertsScreen';
 import { MarketPulseScreen } from '@/src/screens/MarketPulseScreen';
 import { ScannerScreen } from '@/src/screens/ScannerScreen';
@@ -117,17 +116,8 @@ export function RootNavigator() {
 
   const handleQuickPayFromDetail = useCallback((item: TokenPulseItem) => {
     setDetailTarget(null);
-    const recipient = item.mint ?? 'So11111111111111111111111111111111111111112';
-    try {
-      const uri = encodeSolanaPayUri({
-        recipient,
-        label: `SeekerPulse · ${item.symbol}`,
-        memo: `quickpay-${item.symbol.toLowerCase()}`,
-      });
-      setScannerPrefillUri(uri);
-    } catch {
-      setScannerPrefillUri(null);
-    }
+    // Pass the mint address directly (read-only inspection) — never fabricate a payment URI to a token mint
+    setScannerPrefillUri(item.mint ?? null);
     setScannerPrefillToken(item);
     setActiveTab('scanner');
   }, []);

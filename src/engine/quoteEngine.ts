@@ -44,10 +44,80 @@ export function assessLiquidityRisk(
     };
   }
 
+  if (fdvUsd === null || !Number.isFinite(fdvUsd)) {
+    return {
+      riskLevel: 'SAFE',
+      riskReasons: ['Pool liquidity exceeds $25,000 floor (FDV ratio not assessed).'],
+    };
+  }
+
   return {
     riskLevel: 'SAFE',
     riskReasons: ['Liquidity depth and FDV ratio are within baseline thresholds.'],
   };
+}
+
+export const CANONICAL_USD_QUOTES = new Set([
+  'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v', // USDC
+  'Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB', // USDT
+]);
+
+export interface PoolCandidate {
+  address: string;
+  pairLabel?: string | null;
+  baseMint: string | null;
+  quoteMint: string | null;
+  reserveUsd: number | null;
+  dexName?: string | null;
+}
+
+export interface SelectedPoolMatch {
+  pool: PoolCandidate;
+  chartTokenSide: 'base' | 'quote';
+  poolPairLabel: string | null;
+}
+
+/**
+ * Selects the deepest pool matching `targetMint`, strongly preferring canonical USDC/USDT pairs
+ * so GeckoTerminal USD OHLCV charts align with the target token's spot USD price.
+ */
+export function selectPreferredSolanaPool(
+  targetMint: string,
+  pools: PoolCandidate[],
+): SelectedPoolMatch | null {
+  const normalizedTarget = targetMint.trim();
+  const candidates: { match: SelectedPoolMatch; tier: number; reserve: number }[] = [];
+
+  for (const pool of pools) {
+    const isBase = pool.baseMint === normalizedTarget;
+    const isQuote = pool.quoteMint === normalizedTarget;
+    if (!isBase && !isQuote) continue;
+
+    const counterMint = isBase ? pool.quoteMint : pool.baseMint;
+    const isStableCounter = Boolean(counterMint && CANONICAL_USD_QUOTES.has(counterMint));
+    const tier = isBase && isStableCounter ? 3 : isStableCounter ? 2 : isBase ? 1 : 0;
+    const reserve =
+      pool.reserveUsd !== null && Number.isFinite(pool.reserveUsd) ? pool.reserveUsd : 0;
+
+    candidates.push({
+      match: {
+        pool,
+        chartTokenSide: isBase ? 'base' : 'quote',
+        poolPairLabel: pool.pairLabel ?? null,
+      },
+      tier,
+      reserve,
+    });
+  }
+
+  if (candidates.length === 0) return null;
+
+  candidates.sort((a, b) => {
+    if (b.tier !== a.tier) return b.tier - a.tier;
+    return b.reserve - a.reserve;
+  });
+
+  return candidates[0]!.match;
 }
 
 /**
