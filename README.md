@@ -24,12 +24,13 @@ SeekerPulse (`com.seekerpulse.app`) is a native Android Solana Mobile app that p
 
 > Note: The banner above (`assets/generated/dapp-store-banner.png`), app icon (`assets/generated/app-icon-1024.png`), and widget background (`assets/generated/widget-preview-bg.png`) are generated brand assets. Captured device screenshots belong in the slots below:
 
-| Capture Slot | View |
-| --- | --- |
-| `docs/screenshots/pulse.png` | Pulse market intelligence feed with `Data by CoinGecko API` attribution |
-| `docs/screenshots/scan-tap.png` | Camera QR / NFC Scan & Tap with live Token Quote & Liquidity Check before MWA signing |
-| `docs/screenshots/alerts.png` | Native local price alerts evaluated against live proxy feeds |
-| `docs/screenshots/seeker-widget.png` | Seeker Genesis / `SKR` inspector & Android home-screen widget |
+| Capture | View | Preview |
+| --- | --- | --- |
+| `docs/screenshots/01-market-pulse.png` | Pulse market intelligence feed with `Data by CoinGecko API` attribution | ![Market Pulse](docs/screenshots/01-market-pulse.png) |
+| `docs/screenshots/02-token-detail.png` | 48h OHLCV pool chart, liquidity/FDV risk meter & USD converter | ![Token Detail](docs/screenshots/02-token-detail.png) |
+| `docs/screenshots/03-scanner-nfc.png` | Camera QR / NFC Scan & Tap with live Token Quote & Liquidity Check before MWA signing | ![Scan & Tap](docs/screenshots/03-scanner-nfc.png) |
+| `docs/screenshots/04-alerts-widget.png` | Native local price alerts & Android Home-Screen Widget preview | ![Alerts & Widget](docs/screenshots/04-alerts-widget.png) |
+| `docs/screenshots/05-seeker-wallet.png` | Mobile Wallet Adapter, Seeker Genesis / `SKR` inspector & cluster/proxy settings | ![Wallet & Seeker](docs/screenshots/05-seeker-wallet.png) |
 
 ## How CoinGecko API is used
 

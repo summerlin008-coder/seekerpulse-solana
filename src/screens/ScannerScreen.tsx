@@ -446,7 +446,7 @@ export function ScannerScreen({
       keyboardShouldPersistTaps="handled"
     >
       <View style={styles.headerRow}>
-        <View>
+        <View style={styles.headerTextCol}>
           <Text style={styles.screenTitle}>Scan & Tap</Text>
           <Text style={styles.screenSubtitle}>
             Solana Pay QR, SPL Mint Safety & Seeker NDEF Inspector
@@ -751,8 +751,12 @@ const styles = StyleSheet.create({
   headerRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    alignItems: 'center',
+    alignItems: 'flex-start',
     gap: 12,
+  },
+  headerTextCol: {
+    flex: 1,
+    minWidth: 0,
   },
   screenTitle: {
     color: colors.textPrimary,

@@ -285,7 +285,7 @@ export function AlertsScreen({
       keyboardShouldPersistTaps="handled"
     >
       <View style={styles.headerRow}>
-        <View>
+        <View style={styles.headerTextCol}>
           <Text style={styles.screenTitle}>Alerts & Widget</Text>
           <Text style={styles.screenSubtitle}>
             Live Price Rules, Android Push & Home Widget Preview
@@ -571,9 +571,14 @@ const styles = StyleSheet.create({
   },
   headerRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     justifyContent: 'space-between',
     alignItems: 'flex-start',
     gap: 10,
+  },
+  headerTextCol: {
+    flex: 1,
+    minWidth: 180,
   },
   screenTitle: {
     color: colors.textPrimary,
