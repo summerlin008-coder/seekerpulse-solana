@@ -1,0 +1,75 @@
+{
+  "expo": {
+    "name": "SeekerPulse",
+    "slug": "seekerpulse",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/generated/app-icon-1024.png",
+    "scheme": "seekerpulse",
+    "userInterfaceStyle": "dark",
+    "ios": {
+      "supportsTablet": true
+    },
+    "android": {
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/generated/app-icon-1024.png",
+        "backgroundColor": "#090C11"
+      },
+      "blockedPermissions": ["android.permission.SYSTEM_ALERT_WINDOW"],
+      "permissions": [
+        "android.permission.CAMERA",
+        "android.permission.POST_NOTIFICATIONS",
+        "android.permission.NFC"
+      ],
+      "package": "com.seekerpulse.app"
+    },
+    "web": {
+      "bundler": "metro",
+      "output": "static",
+      "favicon": "./assets/images/favicon.png"
+    },
+    "plugins": [
+      [
+        "expo-dev-client",
+        {
+          "showMenuAtLaunch": false,
+          "skipOnboarding": true
+        }
+      ],
+      "expo-font",
+      "expo-image",
+      "expo-router",
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Allow SeekerPulse to scan Solana Pay QR codes and SPL token mints."
+        }
+      ],
+      "expo-notifications",
+      [
+        "expo-splash-screen",
+        {
+          "backgroundColor": "#090C11",
+          "dark": {
+            "backgroundColor": "#090C11",
+            "image": "./assets/generated/app-icon-1024.png"
+          },
+          "image": "./assets/generated/app-icon-1024.png",
+          "imageWidth": 180,
+          "resizeMode": "contain"
+        }
+      ],
+      "expo-status-bar",
+      "expo-web-browser",
+      "./plugins/withSeekerWidget.js"
+    ],
+    "experiments": {
+      "reactCompiler": true,
+      "typedRoutes": true
+    },
+    "extra": {
+      "router": {},
+      "eas": {}
+    }
+  }
+}

@@ -1,0 +1,59 @@
+# Solana dApp Store CLI Publishing Configuration for SeekerPulse
+# Reference: https://docs.solanamobile.com/dapp-publishing/overview
+
+publisher:
+  name: "<PUBLISHER_NAME>" # Fill before dapp-store CLI publish
+  address: "<PUBLISHER_SOLANA_WALLET_ADDRESS>" # Fill before dapp-store CLI publish
+  website: "https://<PUBLISHER_DOMAIN>" # Fill before dapp-store CLI publish
+  support_email: "<PUBLISHER_SUPPORT_EMAIL>" # Fill before dapp-store CLI publish
+
+app:
+  name: "SeekerPulse"
+  android_package: "com.seekerpulse.app"
+  category: "Finance"
+  license: "MIT"
+  urls:
+    homepage: "https://<PUBLISHER_DOMAIN>/seekerpulse" # Fill before dapp-store CLI publish
+    privacy_policy: "https://<PUBLISHER_DOMAIN>/seekerpulse/privacy" # Fill before dapp-store CLI publish
+    support: "https://<PUBLISHER_DOMAIN>/seekerpulse/support" # Fill before dapp-store CLI publish
+  short_description: "Live CoinGecko token quotes, liquidity risk checks, alerts, and Seeker widget before you sign."
+  long_description: |
+    SeekerPulse is built natively for Solana Mobile Seeker to put real-time market intelligence and liquidity safety checks between scanning a Solana Pay QR or NFC tag and signing with Mobile Wallet Adapter.
+
+    Key features:
+    - Pulse: Live Solana ecosystem token and pool snapshots with tabular typography and liquidity context.
+    - Scan & Tap: Camera QR scanner for solana: Pay URIs and SPL mints plus Android NFC NDEF URI inspection, running a live USD quote and FDV-to-liquidity risk check before MWA signing.
+    - Alerts: Native local push price alerts evaluated against live proxy feeds.
+    - Home-Screen Widget: Native Android AppWidget displaying pinned token snapshots with deep links into SeekerPulse.
+    - Seeker Inspector: On-chain inspection for Token-2022 Seeker Genesis Token and SKR balances alongside MWA Connect, Sign Verification Message, and SOL + SPL Memo transactions.
+
+    Security: Zero CoinGecko API keys are bundled in the APK. All market requests route through a configurable backend proxy.
+
+    Data by CoinGecko API.
+
+media:
+  icon: "./assets/generated/app-icon-1024.png"
+  banner: "./assets/generated/dapp-store-banner.png"
+  screenshots:
+    - "./docs/screenshots/pulse.png"
+    - "./docs/screenshots/scan-tap.png"
+    - "./docs/screenshots/alerts.png"
+    - "./docs/screenshots/seeker-widget.png"
+
+release:
+  android_details:
+    cert_fingerprint: "<RELEASE_SIGNING_CERT_SHA256>" # Fill before dapp-store CLI publish
+    min_sdk: 26
+    version: "1.0.0"
+    version_code: 1
+    locales:
+      - "en-US"
+  files:
+    - purpose: "install"
+      uri: "./android/app/build/outputs/apk/release/app-release.apk"
+  catalog:
+    en-US:
+      name: "SeekerPulse"
+      short_description: "Live CoinGecko quotes, liquidity checks, alerts & widget for Solana Mobile."
+      new_in_version: "Initial release featuring Pulse feed, Solana Pay QR/NFC liquidity safety checks, local push alerts, native Android home-screen widget, and Seeker Genesis Token inspection. Data by CoinGecko API."
+      saga_features: "Optimized for Solana Mobile Seeker hardware, Mobile Wallet Adapter, Camera QR scanning, NFC NDEF URI handling, and Token-2022 Seeker Genesis inspection."
