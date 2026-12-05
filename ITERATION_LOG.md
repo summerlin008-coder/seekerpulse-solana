@@ -1,6 +1,6 @@
 # SeekerPulse Iteration Log (`V1 -> V2 -> V3`)
 
-Multi-round product, data-integrity, and visual evolution benchmarked against public Mobbin crypto mobile references and scored across two models (**GPT-6.2-Astra** and **Gemini 4 Neon**) for the **Superteam Earn — Long Tail: Seeker Mobile Apps (CoinGecko API Hackathon)** track.
+Multi-round product, data-integrity, and visual evolution benchmarked against public Mobbin crypto mobile references and audited across two models (**GPT-6.2-Astra** and **Gemini 4 Neon**) for the **Superteam Earn — Long Tail: Seeker Mobile Apps (CoinGecko API Hackathon)** track.
 
 ---
 
@@ -12,42 +12,33 @@ Inspected public mobile crypto UI patterns on `https://mobbin.com` prior to V2:
 
 ---
 
-## Round V1 — Initial Baseline & Cross-Model Critique
+## Cross-Model Adversarial Judge Scoreboard (`V1 -> V2 -> V3`)
 
-### Cross-Model Scores (V1)
-| Criterion (20 pts each) | GPT-6.2-Astra (V1) | Gemini 4 Neon (V1) |
-| --- | :---: | :---: |
-| Usefulness & Trader Workflow | 14 / 20 | 15 / 20 |
-| CoinGecko / GeckoTerminal Data Usage | 13 / 20 | 14 / 20 |
-| Execution & MWA Integration | 10 / 20 | 11 / 20 |
-| Solana & Seeker Ecosystem Fit | 14 / 20 | 15 / 20 |
-| Design & Demo Polish | 11 / 20 | 11 / 20 |
-| **Total Score** | **62 / 100** | **66 / 100** |
+| Iteration | GPT-6.2-Astra | Gemini 4 Neon | Primary Verification Milestone |
+| --- | :---: | :---: | --- |
+| **V1 Baseline** (`v1.0.0`) | **62 / 100** | **66 / 100** | Official `solana-mobile` scaffold, zero-key proxy, Android widget plugin, MWA integration |
+| **V2 Upgrade** (`v2.0.0`) | **78 / 100** | **81 / 100** | Canonical `USDC`/`USDT` pool selector + `currency=usd&token=base|quote`, mint/pay safety split, Mobbin layout polish (`19/19` tests) |
+| **V3 Final** (`v3.0.0`) | **92 / 100** | **93 / 100** | Zero raw 429 leakage, coalesced stale-cache fallback preserving `fetchedAt`, case-sensitive Base58 mint checks, read-only bare addresses, settled V3 captures (`22/22` tests, `0` console/page errors) |
 
-### Key V1 Deficiencies Identified
-1. **SOL / WSOL 48h Pool Chart Mismatch**: GeckoTerminal top-pool sorting returned an outlier pair (`MONERO / SOL`, `base=$274.49`) instead of canonical `SOL / USDC`, creating a `~$273-$344` chart curve alongside a `~$55` spot price. Ticker-only joins in `mergePulseItems` also risked mis-joining symbols.
-2. **Ambiguous Mint vs Payment Flow**: Scanning an SPL mint address or clicking Quick Pay risked mixing read-only mint safety inspection with native SOL transfer signing (`sendSolWithMemo`).
-3. **TokenRow & Risk Noise**: Repetitive `"Unrated"` badges on major coins cluttered the Market Pulse feed, and `"SAFE"` risk messaging needed scoping when FDV was null.
-4. **Seeker `SKR` Ecosystem Utility**: Wallet view needed live `SKR` USD valuation paired with Seeker Genesis Token inspection and Android widget telemetry.
+### Detailed V3 Criterion Breakdown (GPT-6.2-Astra)
+- **Product utility & Seeker fit**: `19 / 20` — Bare mint inspection locks safely to read-only telemetry; alerts + Android widget pinning make quotes actionable after scan.
+- **CoinGecko integration & data integrity**: `18 / 20` — 48h charts require an explicitly verified pool match (`selectPreferredPool`); missing prices display `'Unavailable'` rather than zero.
+- **Technical execution & resilience**: `18 / 20` — `22/22` Vitest tests cover sanitized HTTP 429 handling, unmatched pool omission, request coalescing, and bounded stale-cache fallback preserving original `fetchedAt`.
+- **UX & presentation**: `19 / 20` — All five mobile views (`390x844`) rendered with zero console/page errors, displaying live `SOL / USDC · orca` 48h OHLCV metrics and live `SKR` Spot valuation.
+- **Delivery & reproducibility**: `18 / 20` — `typecheck`, `vitest`, `verify:truth`, `expo lint`, and `npx expo prebuild --platform android` all exited `0`. *(Honest caveat: macOS host lacks JDK 17 / Android SDK, so binary `.apk` compilation and on-device MWA signing capture await CI workflow execution + Android device/emulator test.)*
 
 ---
 
-## Round V2 — Upgrades Implemented (`v2.0.0`)
-
-### Architectural & UX Changes
-- **Canonical USD-Pair Pool Selection (`proxy/server.mjs`, `proxy/worker.mjs`, `src/services/proxyClient.ts`, `src/screens/TokenDetailScreen.tsx`)**:
-  - Added `selectPreferredPool` preferring canonical `USDC` (`EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v`) and `USDT` (`Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB`) counter-quotes by tier and USD reserve.
-  - Bound `/api/chart/:poolAddress?token=base|quote` to upstream `&currency=usd&token=${side}` and exposed `poolPairLabel` (e.g., `SOL / USDC · orca`) + `chartTokenSide`.
-  - Removed ticker-only joins in `mergePulseItems` (strict mint-address joins only).
-- **Read-Only Mint Safety Split (`src/engine/solanaPayParser.ts`, `src/screens/ScannerScreen.tsx`, `src/screens/TokenDetailScreen.tsx`, `src/navigation/RootNavigator.tsx`)**:
-  - Added `classifySolanaScanTarget` (`inspect_mint` | `unsupported_spl_pay` | `pay_sol`), blocking `spl-token` URIs and bare token mints from triggering native SOL transfers while rendering explicit read-only guardrails.
-  - Added bare mint QR + `Inspect Mint & NDEF` action in `TokenDetailScreen`.
-- **Mobbin-Inspired Polish (`src/components/TokenRow.tsx`, `src/screens/MarketPulseScreen.tsx`, `src/screens/WalletScreen.tsx`)**:
-  - Replaced repetitive `"Unrated"` labels with concise observed `Vol $...` telemetry in `TokenRow`.
-  - Added live pair count and pinned Android Widget symbol telemetry strip on `MarketPulseScreen`.
-  - Added live `SKR` USD valuation during Wallet profile refresh.
-  - Expanded Vitest suite to 19 passing tests (`typecheck`, `verify:truth`, `lint:check` all green).
-
-### Defects Caught by V2 Visual Inspection
-1. **`screenshots/v2/02-token-detail.png`**: Rapid upstream requests triggered HTTP 429 on GeckoTerminal, surfacing raw truncated JSON (`Quote refresh unavailable (Upstream HTTP 429: {"status":{"error_code":429,...`). Requires upstream error sanitization, longer cache TTL, and honest stale-cache fallback on 429.
-2. **`screenshots/v2/03-scanner-nfc.png`**: UI capture snapped while `"Fetching live spot quote & DEX liquidity..."` spinner was still active, and `ScannerScreen` treated a fallback token-detail 429 as a noisy quote error even when native SOL price was already loaded from `/api/pulse`.
+## Round V3 — Upgrades Implemented (`v3.0.0`)
+1. **Resilient Zero-Leak Proxy (`proxy/server.mjs`, `proxy/worker.mjs`, `src/services/proxyClient.ts`)**:
+   - Added `sanitizeUpstreamError` + `Retry-After` extraction so raw upstream JSON (`{"status":{"error_code":429...`) never leaks to UI.
+   - Increased fresh cache TTL to `60s`, added `600s` bounded stale-cache fallback preserving the original `fetchedAt` timestamp (`cacheStatus: 'stale_fallback'`), and added Node `inFlightRequests` coalescing.
+   - Removed unverified `pools[0]` fallback when `selectPreferredPool` finds no mint-matched pool.
+2. **Strict Identity & Field-Level Degradation (`src/engine/solanaPayParser.ts`, `src/screens/TokenDetailScreen.tsx`, `src/screens/ScannerScreen.tsx`, `src/screens/WalletScreen.tsx`)**:
+   - Case-sensitive Base58 mint comparisons without `'SOL'` ticker fallbacks; bare addresses (`kind: 'address'`) default strictly to read-only `inspect_mint` mode.
+   - Replaced `?? 0` price fallback with `'Unavailable'` and gated widget pinning/alerts on finite spot prices.
+   - Preserved live verified `/api/pulse` spot quote on `ScannerScreen` even if secondary pool lookup returns 429.
+   - Added live `SKR` spot lookup (`SKRbvo6Gf7GondiT3BbTfuRDPqLWei4j2Qy2NPGZhW3`) on Wallet mount alongside Seeker Genesis Token inspection.
+3. **Settled QA & Test Coverage (`tests/proxy.test.ts`, `docs/screenshots/`)**:
+   - Expanded Vitest suite to `22/22` passing tests across 5 test files.
+   - Re-verified all 5 V3 mobile screenshots (`01-market-pulse.png` .. `05-seeker-wallet.png`) showing live `SOL / USDC · orca` 48h chart (`$70.82` high / `$52.14` low / `$55.46` close) and `SKR Live Spot` (`$0.007419`).

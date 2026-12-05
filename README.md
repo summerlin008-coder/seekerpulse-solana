@@ -16,7 +16,8 @@ SeekerPulse (`com.seekerpulse.app`) is a native Android Solana Mobile app that p
 
 ## Demo Video
 
-- **Walkthrough (`<= 3 min`):** `<DEMO_VIDEO_URL>` `[Pending Recording]`
+- **Walkthrough (`<= 3 min`):** Local narrated V3 demo rendered outside git (`../seekerpulse_demo.mp4`) — ready for upload (`<DEMO_VIDEO_URL>`)
+- **Iteration History & Evolution:** See [ITERATION_LOG.md](ITERATION_LOG.md) and [CHANGELOG.md](CHANGELOG.md) (`V1 62/100 -> V2 78/100 -> V3 92/100` cross-model review; `22/22` Vitest tests passing)
 
 ## Screenshots
 

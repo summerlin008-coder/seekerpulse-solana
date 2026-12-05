@@ -42,6 +42,19 @@ export async function setProxyBaseUrl(url: string): Promise<void> {
 
 class RateLimitError extends Error {}
 
+function sanitizeClientError(raw: unknown, fallback: string): string {
+  if (typeof raw !== 'string') return fallback;
+  const trimmed = raw.trim();
+  if (!trimmed) return fallback;
+  if (trimmed.includes('{') || trimmed.includes('error_code')) {
+    if (trimmed.includes('429')) {
+      return 'CoinGecko/GeckoTerminal rate limit reached — retrying shortly.';
+    }
+    return fallback;
+  }
+  return trimmed;
+}
+
 async function request(path: string): Promise<{ statusCode: number; body: unknown }> {
   const base = await getProxyBaseUrl();
   const controller = new AbortController();
@@ -53,15 +66,17 @@ async function request(path: string): Promise<{ statusCode: number; body: unknow
     });
     const body: unknown = await response.json().catch(() => null);
     if (response.status === 429) {
-      const msg =
-        obj(body) && str(body.error)
-          ? body.error
-          : 'Proxy rate limit reached. Try again later.';
+      const msg = sanitizeClientError(
+        obj(body) ? body.error : null,
+        'Proxy rate limit reached. Try again later.',
+      );
       throw new RateLimitError(msg);
     }
     if (!response.ok) {
-      const msg =
-        obj(body) && str(body.error) ? body.error : `Proxy returned HTTP ${response.status}.`;
+      const msg = sanitizeClientError(
+        obj(body) ? body.error : null,
+        `Proxy returned HTTP ${response.status}.`,
+      );
       throw new Error(msg);
     }
     return { statusCode: response.status, body };
@@ -113,7 +128,7 @@ function buildFailure(error: unknown) {
 }
 
 function extractMessage(v: Obj): string | undefined {
-  if (str(v.error)) return v.error;
+  if (str(v.error)) return sanitizeClientError(v.error, 'The proxy reported a data error.');
   if (v.status === 'rate_limited') return 'Rate limited. Try again later.';
   if (v.status === 'error') return 'The proxy reported a data error.';
   return undefined;
@@ -133,10 +148,14 @@ export async function fetchPulse(): Promise<PulseResponse> {
     ) {
       throw new Error('Invalid pulse response from proxy.');
     }
+    const provenance =
+      v.cacheStatus === 'stale_fallback' && !v.provenance.includes('CACHED')
+        ? `${v.provenance} (CACHED)`
+        : v.provenance;
     return {
       status: v.status,
       fetchedAt: v.fetchedAt,
-      provenance: v.provenance,
+      provenance,
       attribution: ATTRIBUTION,
       solPriceUsd: v.solPriceUsd,
       items: v.items,

@@ -1,7 +1,26 @@
 const ATTRIBUTION = 'Data by CoinGecko API';
-const CACHE_TTL_SECONDS = 30;
+const CACHE_TTL_SECONDS = 60;
+const STALE_TTL_SECONDS = 600;
 const FETCH_TIMEOUT_MS = 10_000;
 const GECKOTERMINAL_BASE = 'https://api.geckoterminal.com/api/v2';
+
+function sanitizeUpstreamError(statusCode, retryAfterSeconds = null) {
+  if (statusCode === 429) {
+    return retryAfterSeconds
+      ? `Upstream CoinGecko/GeckoTerminal rate limit reached — retry after ${retryAfterSeconds}s.`
+      : 'Upstream CoinGecko/GeckoTerminal rate limit reached — retrying shortly.';
+  }
+  if (statusCode === 404) {
+    return 'Token or pool not found on upstream Solana index.';
+  }
+  if (statusCode === 400) {
+    return 'Invalid request parameter for upstream Solana feed.';
+  }
+  if (statusCode >= 500) {
+    return `Upstream market feed temporarily unavailable (HTTP ${statusCode}).`;
+  }
+  return `Upstream market feed returned HTTP ${statusCode}.`;
+}
 
 const KNOWN_SOLANA_MINTS = new Map([
   ['solana', 'So11111111111111111111111111111111111111112'],
@@ -102,6 +121,12 @@ function assessLiquidityRisk(liquidityUsd, fdvUsd) {
       riskReasons: [`FDV-to-liquidity ratio (${ratio}x) exceeds 80x safety threshold.`],
     };
   }
+  if (fdvUsd === null || !Number.isFinite(fdvUsd)) {
+    return {
+      riskLevel: 'SAFE',
+      riskReasons: ['Pool liquidity exceeds $25,000 floor (FDV ratio not assessed).'],
+    };
+  }
   return {
     riskLevel: 'SAFE',
     riskReasons: ['Liquidity depth and FDV ratio are within baseline thresholds.'],
@@ -114,9 +139,16 @@ async function fetchJson(url, headers = { Accept: 'application/json' }) {
     signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
   });
   if (!res.ok) {
-    const text = await res.text().catch(() => '');
-    const err = new Error(`Upstream HTTP ${res.status}: ${text.slice(0, 180) || res.statusText}`);
+    const retryAfterHeader = res.headers?.get?.('retry-after');
+    const retryAfterNum = retryAfterHeader ? Number(retryAfterHeader) : null;
+    const retryAfterSeconds =
+      retryAfterNum !== null && Number.isFinite(retryAfterNum) && retryAfterNum > 0
+        ? Math.ceil(retryAfterNum)
+        : null;
+    await res.text().catch(() => '');
+    const err = new Error(sanitizeUpstreamError(res.status, retryAfterSeconds));
     err.statusCode = res.status;
+    err.retryAfterSeconds = retryAfterSeconds;
     throw err;
   }
   return res.json();
@@ -235,9 +267,9 @@ function normalizeTokenDetail(mint, payload, fetchedAt) {
   const pools = included.filter((item) => item?.type === 'pool');
 
   const selected = selectPreferredPool(mint, pools);
-  const topPool = selected?.pool || pools[0] || null;
-  const chartTokenSide = selected?.chartTokenSide || 'base';
-  const poolPairLabel = selected?.poolPairLabel || topPool?.attributes?.name || null;
+  const topPool = selected?.pool ?? null;
+  const chartTokenSide = selected?.chartTokenSide ?? null;
+  const poolPairLabel = selected?.poolPairLabel ?? null;
 
   const topPoolAttrs = topPool?.attributes || {};
   const poolSidePrice =
@@ -246,7 +278,9 @@ function normalizeTokenDetail(mint, payload, fetchedAt) {
   const liquidityUsd = toFiniteNumber(topPoolAttrs.reserve_in_usd ?? attrs.total_reserve_in_usd);
   const fdvUsd = toFiniteNumber(attrs.fdv_usd ?? topPoolAttrs.fdv_usd);
   const volume24hUsd = toFiniteNumber(attrs?.volume_usd?.h24 ?? topPoolAttrs?.volume_usd?.h24);
-  const topPoolAddress = topPoolAttrs.address || stripNetworkPrefix(topPool?.id) || null;
+  const topPoolAddress = topPool
+    ? topPoolAttrs.address || stripNetworkPrefix(topPool?.id) || null
+    : null;
   const dexName = topPool?.relationships?.dex?.data?.id || null;
   const { riskLevel, riskReasons } = assessLiquidityRisk(liquidityUsd, fdvUsd);
 
@@ -496,6 +530,9 @@ export default {
     const url = new URL(request.url);
     const cache = typeof caches !== 'undefined' ? caches.default : null;
     const cacheKey = new Request(url.toString(), { method: 'GET' });
+    const staleUrl = new URL(url.toString());
+    staleUrl.searchParams.set('__stale_fallback', '1');
+    const staleKey = new Request(staleUrl.toString(), { method: 'GET' });
 
     if (cache && url.pathname !== '/health') {
       const cached = await cache.match(cacheKey);
@@ -526,8 +563,26 @@ export default {
       response = jsonResponse({ error: 'Not found', attribution: ATTRIBUTION }, 404);
     }
 
+    if (cache && url.pathname !== '/health' && (response.status === 429 || response.status >= 500)) {
+      const staleCached = await cache.match(staleKey);
+      if (staleCached) {
+        const staleBody = await staleCached.json().catch(() => null);
+        if (staleBody && typeof staleBody === 'object') {
+          return jsonResponse({ ...staleBody, cacheStatus: 'stale_fallback' }, 200, false);
+        }
+      }
+    }
+
     if (cache && response.status === 200 && url.pathname !== '/health' && ctx?.waitUntil) {
       ctx.waitUntil(cache.put(cacheKey, response.clone()));
+      const bodyClone = await response.clone().text().catch(() => null);
+      if (bodyClone) {
+        const staleResp = new Response(bodyClone, {
+          status: 200,
+          headers: corsHeaders({ 'Cache-Control': `public, max-age=${STALE_TTL_SECONDS}` }),
+        });
+        ctx.waitUntil(cache.put(staleKey, staleResp));
+      }
     }
     return response;
   },

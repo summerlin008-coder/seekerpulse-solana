@@ -69,6 +69,14 @@ function readCandles(chart: ChartResponse | null): OhlcvCandle[] {
 
 const money = (value: unknown) => (finite(value) ? formatUsd(value) : 'Unavailable');
 
+function formatFriendlyError(raw: string | null): string {
+  if (!raw) return 'Upstream market feed temporarily unavailable.';
+  if (raw.includes('{') || raw.includes('error_code') || raw.includes('429')) {
+    return 'CoinGecko/GeckoTerminal rate limit reached — retrying shortly.';
+  }
+  return raw;
+}
+
 function Metric({ label, value }: { label: string; value: string }) {
   return (
     <View style={styles.row}>
@@ -134,8 +142,8 @@ function Detail({
       const match = pulse.items.find(
         (it) =>
           it.mint === tokenIdOrMint ||
-          it.id.toLowerCase() === tokenIdOrMint.toLowerCase() ||
-          it.symbol.toLowerCase() === tokenIdOrMint.toLowerCase(),
+          it.id === tokenIdOrMint ||
+          it.id.toLowerCase() === tokenIdOrMint.toLowerCase(),
       );
       if (match) {
         setResolvedItem(match);
@@ -156,7 +164,7 @@ function Detail({
           name: res.detail.name,
           mint: res.detail.mint,
           poolAddress: res.detail.topPoolAddress,
-          priceUsd: res.detail.priceUsd ?? 0,
+          priceUsd: res.detail.priceUsd ?? Number.NaN,
           priceChange24hPct: null,
           volume24hUsd: res.detail.volume24hUsd,
           liquidityUsd: res.detail.liquidityUsd,
@@ -164,10 +172,12 @@ function Detail({
           sparkline7d: [],
           source: 'geckoterminal_trending',
           dexName: res.detail.dexName,
+          poolPairLabel: res.detail.poolPairLabel ?? null,
+          chartTokenSide: res.detail.chartTokenSide ?? null,
           fetchedAt: res.detail.fetchedAt,
         });
       } else if (res.error) {
-        setRefreshError(res.error);
+        setRefreshError(formatFriendlyError(res.error));
       }
       setResolving(false);
     })();
@@ -187,7 +197,7 @@ function Detail({
         setQuoteDetail(result.detail);
         setRefreshError(null);
       } else if (result.error) {
-        setRefreshError(result.error);
+        setRefreshError(formatFriendlyError(result.error));
       }
     });
     return () => {
@@ -195,13 +205,19 @@ function Detail({
     };
   }, [mintToQuery, attempt]);
 
-  const poolAddress = quoteDetail?.topPoolAddress ?? resolvedItem?.poolAddress ?? null;
-  const chartTokenSide = quoteDetail?.chartTokenSide ?? resolvedItem?.chartTokenSide ?? 'base';
-  const poolPairLabel = quoteDetail?.poolPairLabel ?? resolvedItem?.poolPairLabel ?? null;
+  const poolAddress = quoteDetail
+    ? quoteDetail.topPoolAddress
+    : resolvedItem?.poolAddress ?? null;
+  const chartTokenSide = quoteDetail
+    ? quoteDetail.chartTokenSide ?? null
+    : resolvedItem?.chartTokenSide ?? 'base';
+  const poolPairLabel = quoteDetail
+    ? quoteDetail.poolPairLabel ?? null
+    : resolvedItem?.poolPairLabel ?? null;
 
   useEffect(() => {
     let active = true;
-    if (!poolAddress) {
+    if (!poolAddress || !chartTokenSide) {
       void Promise.resolve().then(() => {
         if (active) setChartLoading(false);
       });
@@ -219,7 +235,7 @@ function Detail({
         if (!active) return;
         setChart(result);
         if (result.status === 'error' || result.status === 'rate_limited') {
-          setChartError(result.error ?? 'Could not load 48h pool chart.');
+          setChartError(formatFriendlyError(result.error ?? 'Could not load 48h pool chart.'));
         }
         if (!mintToQuery) {
           setStatus(result.status);
@@ -338,7 +354,7 @@ function Detail({
         </View>
 
         <View style={styles.priceHero}>
-          <Text style={styles.heroPrice}>{formatUsd(priceUsd)}</Text>
+          <Text style={styles.heroPrice}>{finite(priceUsd) ? formatUsd(priceUsd) : 'Unavailable'}</Text>
           <Text
             style={[
               styles.changePill,
@@ -363,7 +379,9 @@ function Detail({
         </View>
 
         {refreshError ? (
-          <Text style={styles.muted}>Quote refresh unavailable ({refreshError}). Showing pulse quote.</Text>
+          <Text style={styles.muted}>
+            Pool metadata refresh unavailable ({formatFriendlyError(refreshError)}) — showing verified pulse quote.
+          </Text>
         ) : null}
 
         <View style={styles.card}>
@@ -469,18 +487,25 @@ function Detail({
         <View style={styles.actionsStack}>
           <Action
             label={pinnedNotice ? 'Pinned to Android Widget' : 'Pin to Android Widget'}
-            run={() => {
-              void Haptics.selectionAsync().catch(() => undefined);
-              if (onPinToWidget) {
-                onPinToWidget(currentItem);
-              } else {
-                void pinTokenToWidget(currentItem);
-              }
-              setPinnedNotice(true);
-            }}
+            run={
+              finite(priceUsd)
+                ? () => {
+                    void Haptics.selectionAsync().catch(() => undefined);
+                    if (onPinToWidget) {
+                      onPinToWidget(currentItem);
+                    } else {
+                      void pinTokenToWidget(currentItem);
+                    }
+                    setPinnedNotice(true);
+                  }
+                : undefined
+            }
           />
           {onSetAlert ? (
-            <Action label="Set Price Alert" run={() => onSetAlert(currentItem)} />
+            <Action
+              label="Set Price Alert"
+              run={finite(priceUsd) ? () => onSetAlert(currentItem) : undefined}
+            />
           ) : null}
           {onQuickPay ? (
             <Action label="Inspect Mint & NDEF" run={() => onQuickPay(currentItem)} />

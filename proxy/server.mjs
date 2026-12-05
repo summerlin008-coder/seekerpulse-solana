@@ -3,7 +3,8 @@ import path from 'node:path';
 import { URL, pathToFileURL } from 'node:url';
 
 const ATTRIBUTION = 'Data by CoinGecko API';
-const CACHE_TTL_MS = 30_000;
+const CACHE_TTL_MS = 60_000;
+const STALE_FALLBACK_MAX_MS = 600_000;
 const FETCH_TIMEOUT_MS = 10_000;
 const GECKOTERMINAL_BASE = 'https://api.geckoterminal.com/api/v2';
 
@@ -32,6 +33,29 @@ const CANONICAL_USD_QUOTES = new Set([
 const BASE58_MINT_RE = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
 
 const responseCache = new Map();
+const inFlightRequests = new Map();
+
+/**
+ * @param {number} statusCode
+ * @param {number | null} [retryAfterSeconds=null]
+ */
+export function sanitizeUpstreamError(statusCode, retryAfterSeconds = null) {
+  if (statusCode === 429) {
+    return retryAfterSeconds
+      ? `Upstream CoinGecko/GeckoTerminal rate limit reached — retry after ${retryAfterSeconds}s.`
+      : 'Upstream CoinGecko/GeckoTerminal rate limit reached — retrying shortly.';
+  }
+  if (statusCode === 404) {
+    return 'Token or pool not found on upstream Solana index.';
+  }
+  if (statusCode === 400) {
+    return 'Invalid request parameter for upstream Solana feed.';
+  }
+  if (statusCode >= 500) {
+    return `Upstream market feed temporarily unavailable (HTTP ${statusCode}).`;
+  }
+  return `Upstream market feed returned HTTP ${statusCode}.`;
+}
 
 function getCorsHeaders() {
   return {
@@ -113,9 +137,16 @@ async function fetchJson(url, headers = { Accept: 'application/json' }) {
     signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
   });
   if (!res.ok) {
-    const text = await res.text().catch(() => '');
-    const err = new Error(`Upstream HTTP ${res.status}: ${text.slice(0, 180) || res.statusText}`);
+    const retryAfterHeader = res.headers?.get?.('retry-after');
+    const retryAfterNum = retryAfterHeader ? Number(retryAfterHeader) : null;
+    const retryAfterSeconds =
+      retryAfterNum !== null && Number.isFinite(retryAfterNum) && retryAfterNum > 0
+        ? Math.ceil(retryAfterNum)
+        : null;
+    await res.text().catch(() => '');
+    const err = new Error(sanitizeUpstreamError(res.status, retryAfterSeconds));
     err.statusCode = res.status;
+    err.retryAfterSeconds = retryAfterSeconds;
     throw err;
   }
   return res.json();
@@ -211,7 +242,7 @@ function normalizeTrendingPools(payload, fetchedAt) {
   return items;
 }
 
-function selectPreferredPool(mint, pools) {
+export function selectPreferredPool(mint, pools) {
   const candidates = [];
   for (const p of pools) {
     const attrs = p?.attributes || {};
@@ -238,16 +269,16 @@ function selectPreferredPool(mint, pools) {
   return candidates[0];
 }
 
-function normalizeTokenDetail(mint, payload, fetchedAt) {
+export function normalizeTokenDetail(mint, payload, fetchedAt) {
   const tokenData = payload?.data;
   const attrs = tokenData?.attributes || {};
   const included = Array.isArray(payload?.included) ? payload.included : [];
   const pools = included.filter((item) => item?.type === 'pool');
 
   const selected = selectPreferredPool(mint, pools);
-  const topPool = selected?.pool || pools[0] || null;
-  const chartTokenSide = selected?.chartTokenSide || 'base';
-  const poolPairLabel = selected?.poolPairLabel || topPool?.attributes?.name || null;
+  const topPool = selected?.pool ?? null;
+  const chartTokenSide = selected?.chartTokenSide ?? null;
+  const poolPairLabel = selected?.poolPairLabel ?? null;
 
   const topPoolAttrs = topPool?.attributes || {};
   const poolSidePrice =
@@ -260,7 +291,9 @@ function normalizeTokenDetail(mint, payload, fetchedAt) {
   const volume24hUsd = toFiniteNumber(
     attrs?.volume_usd?.h24 ?? topPoolAttrs?.volume_usd?.h24,
   );
-  const topPoolAddress = topPoolAttrs.address || stripNetworkPrefix(topPool?.id) || null;
+  const topPoolAddress = topPool
+    ? topPoolAttrs.address || stripNetworkPrefix(topPool?.id) || null
+    : null;
   const dexName = topPool?.relationships?.dex?.data?.id || null;
 
   const { riskLevel, riskReasons } = assessLiquidityRisk(liquidityUsd, fdvUsd);
@@ -532,17 +565,52 @@ export async function buildChartPayload(poolAddress, tokenSide = 'base') {
   }
 }
 
-async function withCache(cacheKey, producer) {
-  const now = Date.now();
-  const cached = responseCache.get(cacheKey);
-  if (cached && now - cached.storedAt < CACHE_TTL_MS) {
+export async function withCache(cacheKey, producer, options = {}) {
+  const cacheMap = options.cacheMap ?? responseCache;
+  const inFlightMap = options.inFlightMap ?? inFlightRequests;
+  const nowFn = options.nowFn ?? Date.now;
+  const ttlMs = options.ttlMs ?? CACHE_TTL_MS;
+  const staleMaxMs = options.staleMaxMs ?? STALE_FALLBACK_MAX_MS;
+
+  const now = nowFn();
+  const cached = cacheMap.get(cacheKey);
+  if (cached && now - cached.storedAt < ttlMs) {
     return cached.result;
   }
-  const result = await producer();
-  if (result.httpStatus === 200) {
-    responseCache.set(cacheKey, { storedAt: now, result });
+
+  let pending = inFlightMap.get(cacheKey);
+  if (!pending) {
+    pending = (async () => {
+      try {
+        const result = await producer();
+        const completedAt = nowFn();
+        if (result.httpStatus === 200) {
+          cacheMap.set(cacheKey, { storedAt: completedAt, result });
+          return result;
+        }
+        const staleEntry = cacheMap.get(cacheKey);
+        if (
+          (result.httpStatus === 429 || result.httpStatus >= 500) &&
+          staleEntry &&
+          completedAt - staleEntry.storedAt < staleMaxMs
+        ) {
+          return {
+            httpStatus: 200,
+            body: {
+              ...staleEntry.result.body,
+              cacheStatus: 'stale_fallback',
+            },
+          };
+        }
+        return result;
+      } finally {
+        inFlightMap.delete(cacheKey);
+      }
+    })();
+    inFlightMap.set(cacheKey, pending);
   }
-  return result;
+
+  return pending;
 }
 
 function sendJson(res, statusCode, payload) {

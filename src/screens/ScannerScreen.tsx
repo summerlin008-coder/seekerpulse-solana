@@ -24,7 +24,6 @@ import {
   KNOWN_SOLANA_TOKEN_MINTS,
   classifySolanaScanTarget,
   decodeNdefUriBytes,
-  encodeSolanaPayUri,
   parseSolanaInput,
 } from '@/src/engine/solanaPayParser';
 import {
@@ -166,8 +165,7 @@ export function ScannerScreen({
 
           const found = pulseRes.value.items.find(
             (item: TokenPulseItem) =>
-              (item.mint && item.mint.toLowerCase() === targetMint.toLowerCase()) ||
-              (targetMint === SOL_MINT && item.symbol.toUpperCase() === 'SOL'),
+              item.mint === targetMint || (targetMint === SOL_MINT && item.id === 'solana'),
           );
           if (found) {
             resolvedPulse = found;
@@ -175,19 +173,29 @@ export function ScannerScreen({
 
           if (pulseRes.value.status !== 'live' && pulseRes.value.error) {
             pulseErrorMsg = pulseRes.value.error;
-            setQuoteError(pulseErrorMsg);
           }
         }
 
         setMatchedPulseItem(resolvedPulse);
+        const hasPulseSpot =
+          resolvedPulse !== null &&
+          typeof resolvedPulse.priceUsd === 'number' &&
+          Number.isFinite(resolvedPulse.priceUsd) &&
+          resolvedPulse.priceUsd > 0;
 
         if (detailRes.status === 'fulfilled' && detailRes.value.detail) {
           setTokenDetail(detailRes.value.detail);
           setQuoteFetchedAt(detailRes.value.detail.fetchedAt ?? detailRes.value.fetchedAt);
+          setQuoteError(null);
         } else {
           setTokenDetail(null);
-          if (detailRes.status === 'fulfilled' && detailRes.value.error && !pulseErrorMsg) {
+          if (hasPulseSpot) {
+            // Degrade only pool liquidity while preserving live verified spot pricing from /api/pulse
+            setQuoteError(null);
+          } else if (detailRes.status === 'fulfilled' && detailRes.value.error) {
             setQuoteError(detailRes.value.error);
+          } else if (pulseErrorMsg) {
+            setQuoteError(pulseErrorMsg);
           } else if (pulseRes.status === 'rejected') {
             throw pulseRes.reason;
           }
@@ -265,15 +273,9 @@ export function ScannerScreen({
         setManualInput(prefillInput);
         applyRawInput(prefillInput, prefillToken);
         onClearPrefill?.();
-      } else if (prefillToken) {
-        const targetAddress = prefillToken.mint ?? SOL_MINT;
-        const uri = encodeSolanaPayUri({
-          recipient: targetAddress,
-          label: `SeekerPulse · ${prefillToken.symbol}`,
-          memo: `seekerpulse-${prefillToken.symbol.toLowerCase()}`,
-        });
-        setManualInput(uri);
-        applyRawInput(uri, prefillToken);
+      } else if (prefillToken?.mint) {
+        setManualInput(prefillToken.mint);
+        applyRawInput(prefillToken.mint, prefillToken);
         onClearPrefill?.();
       }
     });

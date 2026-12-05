@@ -163,6 +163,7 @@ export function WalletScreen({ initialRecipient, initialSolAmount }: WalletScree
   } | null>(null);
   const [url, setUrl] = useState(DEFAULT_PROXY_BASE_URL);
   const [proxyStatus, setProxyStatus] = useState('');
+  const [skrSpotUsd, setSkrSpotUsd] = useState<number | null>(null);
   const [error, setError] = useState('');
   const [pending, setPending] = useState(false);
   const lock = useRef(false);
@@ -188,6 +189,23 @@ export function WalletScreen({ initialRecipient, initialSolAmount }: WalletScree
         }
       } catch (e) {
         if (active) setProxyStatus(`Could not load proxy URL: ${message(e)}`);
+      }
+      try {
+        const pulse = await fetchPulse();
+        if (!active) return;
+        const skrItem = pulse.items.find(
+          (it) => it.mint === 'SKRbvo6Gf7GondiT3BbTfuRDPqLWei4j2Qy2NPGZhW3',
+        );
+        if (skrItem && Number.isFinite(skrItem.priceUsd) && skrItem.priceUsd > 0) {
+          setSkrSpotUsd(skrItem.priceUsd);
+        } else {
+          const skrDetail = await fetchTokenByMint('SKRbvo6Gf7GondiT3BbTfuRDPqLWei4j2Qy2NPGZhW3');
+          if (active && skrDetail.detail?.priceUsd && Number.isFinite(skrDetail.detail.priceUsd)) {
+            setSkrSpotUsd(skrDetail.detail.priceUsd);
+          }
+        }
+      } catch {
+        // Leave SKR spot null if proxy unreachable
       }
     })();
     return () => {
@@ -253,6 +271,10 @@ export function WalletScreen({ initialRecipient, initialSolAmount }: WalletScree
         </Card>
 
         <Card title="Seeker Genesis Token & SKR Daily Watch">
+          <ProfileRow
+            label="SKR Live Spot (CoinGecko Proxy)"
+            value={skrSpotUsd !== null ? formatUsd(skrSpotUsd) : 'Unavailable'}
+          />
           <ActionButton
             label="Refresh On-Chain Profile"
             disabled={busy || !connected}

@@ -195,11 +195,13 @@ export function classifySolanaScanTarget(
     };
   }
 
-  if (req.kind === 'address' && knownTokenMints.has(req.recipient)) {
+  if (req.kind === 'address') {
+    const isKnownMint = knownTokenMints.has(req.recipient);
     return {
       mode: 'inspect_mint',
-      reason:
-        'Recognized SPL token mint address — showing read-only CoinGecko telemetry and liquidity safety (not a payment recipient).',
+      reason: isKnownMint
+        ? 'Recognized SPL token mint address — showing read-only CoinGecko telemetry and liquidity safety (not a payment recipient).'
+        : 'Bare Solana public key scanned — locked to read-only mint/account inspection. Use a `solana:` URI with `?amount=` to initiate an MWA SOL transfer.',
     };
   }
 

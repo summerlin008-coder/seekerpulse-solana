@@ -93,6 +93,9 @@ describe('solanaPayParser', () => {
     )!;
     expect(classifySolanaScanTarget(splPayReq).mode).toBe('unsupported_spl_pay');
 
+    const unindexedMintReq = parseSolanaInput(VALID_RECIPIENT)!;
+    expect(classifySolanaScanTarget(unindexedMintReq).mode).toBe('inspect_mint');
+
     const nativeSolPayReq = parseSolanaInput(`solana:${VALID_RECIPIENT}?amount=0.05&memo=ok`)!;
     expect(classifySolanaScanTarget(nativeSolPayReq).mode).toBe('pay_sol');
   });
