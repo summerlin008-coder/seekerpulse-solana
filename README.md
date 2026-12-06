@@ -10,7 +10,7 @@ SeekerPulse (`com.seekerpulse.app`) is a native Android Solana Mobile app that p
 
 ## APK Download
 
-- **Release APK:** `<GITHUB_RELEASE_APK_URL>` `[Pending Release Tag]`
+- **Release APK (`v3.0.1`):** [seekerpulse-v3.0.1-debug.apk](https://github.com/summerlin008-coder/seekerpulse-solana/releases/download/v3.0.1/seekerpulse-v3.0.1-debug.apk) (`339.7 MB` debug APK built by [Android APK CI](https://github.com/summerlin008-coder/seekerpulse-solana/actions/runs/47601109966))
 - **GitHub Releases:** Once tagged, open [GitHub Releases](../../releases) and download `app-debug.apk` or `app-release.apk` from **Assets**.
 - **GitHub Actions CI:** Every push to `main` and manual dispatch runs `.github/workflows/android-apk.yml` and uploads `app-debug.apk` as a downloadable build artifact under [GitHub Actions](../../actions).
 
